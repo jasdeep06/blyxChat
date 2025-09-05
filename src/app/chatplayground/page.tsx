@@ -1,0 +1,150 @@
+"use client";
+import type { Message } from "@langchain/langgraph-sdk";
+import { useState, useEffect, useRef, useCallback } from "react";
+import { ProcessedEvent } from "@/features/ChatPlayground/components/ActivityTimeline";
+import { WelcomeScreen } from "@/features/ChatPlayground/components/WelcomeScreen";
+import { ChatMessagesView } from "@/features/ChatPlayground/components/ChatMessagesView";
+import { Button } from "@/components/ui/button";
+import { useExternalStream } from "@/features/ChatPlayground/lib/useExternalStream";
+import useChatHook from "@/features/ChatPlayground/lib/useChatHook";
+import Layout from "@/components/layout";
+
+export default function App() {
+  const [processedEventsTimeline, setProcessedEventsTimeline] = useState<ProcessedEvent[]>([]);
+  const [historicalActivities, setHistoricalActivities] = useState<Record<string, ProcessedEvent[]>>({});
+  const scrollAreaRef = useRef<HTMLDivElement>(null);
+  const hasFinalizeEventOccurredRef = useRef(false);
+  const [error, setError] = useState<string | null>(null);
+
+
+  const thread = useExternalStream({
+    onUpdateEvent: (evt) => {
+      setProcessedEventsTimeline((prev) => [...prev, { title: evt.title, data: evt.data }]);
+    },
+    onFinish: () => {
+      hasFinalizeEventOccurredRef.current = true;
+    },
+    onError: (error: string) => {
+      setError(error);
+    },
+  });
+
+  const { workspaces, domains, selectedWorkspace,
+    selectedDomains, loading, handleWorkspaceSelect,
+    handleDomainSelect } = useChatHook();
+
+  useEffect(() => {
+    const scrollToBottom = () => {
+      if (scrollAreaRef.current) {
+        const scrollViewport = scrollAreaRef.current.querySelector(
+          "[data-radix-scroll-area-viewport]"
+        );
+        if (scrollViewport) {
+          scrollViewport.scrollTop = scrollViewport.scrollHeight;
+        }
+      }
+    };
+
+    setTimeout(scrollToBottom, 100);
+  }, [thread.messages, processedEventsTimeline, thread.isLoading]);
+
+  useEffect(() => {
+    if (
+      hasFinalizeEventOccurredRef.current &&
+      !thread.isLoading &&
+      thread.messages.length > 0
+    ) {
+      const lastMessage = thread.messages[thread.messages.length - 1];
+      if (lastMessage && lastMessage.type === "ai" && lastMessage.id) {
+        setHistoricalActivities((prev) => ({
+          ...prev,
+          [lastMessage.id!]: [...processedEventsTimeline],
+        }));
+      }
+      hasFinalizeEventOccurredRef.current = false;
+    }
+  }, [thread.messages, thread.isLoading, processedEventsTimeline]);
+
+  const handleSubmit = useCallback(
+    (submittedInputValue: string) => {
+      if (!submittedInputValue.trim()) return;
+      setProcessedEventsTimeline([]);
+      hasFinalizeEventOccurredRef.current = false;
+
+      const newMessages: Message[] = [
+        ...(thread.messages || []),
+        {
+          type: "human",
+          content: submittedInputValue,
+          id: Date.now().toString(),
+        },
+      ];
+      thread.submit({
+        messages: newMessages,
+        workspace_id: selectedWorkspace || undefined,
+        domain_id: selectedDomains || undefined,
+      });
+    }, [thread, selectedWorkspace, selectedDomains]);
+
+  const handleCancel = useCallback(() => {
+    thread.stop();
+    window.location.reload();
+  }, [thread]);
+
+
+
+
+  return (
+    <Layout>
+      <div className="flex text-gray-900 font-sans antialiased bg-white overflow-hidden" style={{ height: "calc(100vh - 65px)" }}>
+        <main className={`h-full w-full max-w-4xl mx-auto transition-all duration-300`}>
+          {thread.messages.length === 0 ? (
+            <WelcomeScreen
+              handleSubmit={handleSubmit}
+              isLoading={thread.isLoading}
+              onCancel={handleCancel}
+              workspaces={workspaces}
+              domains={domains}
+              selectedWorkspace={selectedWorkspace}
+              selectedDomains={selectedDomains}
+              loading={loading}
+              handleWorkspaceSelect={handleWorkspaceSelect}
+              handleDomainSelect={handleDomainSelect}
+            />
+          ) : error ? (
+            <div className="flex flex-col items-center justify-center h-full">
+              <div className="flex flex-col items-center justify-center gap-4">
+                <h1 className="text-2xl text-red-600 font-bold">Error</h1>
+                <p className="text-red-600">{JSON.stringify(error)}</p>
+
+                <Button
+                  variant="destructive"
+                  onClick={() => window.location.reload()}
+                >
+                  Retry
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <ChatMessagesView
+              messages={thread.messages}
+              isLoading={thread.isLoading}
+              scrollAreaRef={scrollAreaRef}
+              onSubmit={handleSubmit}
+              onCancel={handleCancel}
+              liveActivityEvents={processedEventsTimeline}
+              historicalActivities={historicalActivities}
+              workspaces={workspaces}
+              domains={domains}
+              selectedWorkspace={selectedWorkspace}
+              selectedDomains={selectedDomains}
+              loading={loading}
+              handleWorkspaceSelect={handleWorkspaceSelect}
+              handleDomainSelect={handleDomainSelect}
+            />
+          )}
+        </main>
+      </div>
+    </Layout>
+  );
+}

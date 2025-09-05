@@ -1,0 +1,29 @@
+{
+  "name": "chat-standalone",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev --turbopack",
+    "build": "next build",
+    "start": "next start"
+  },
+  "dependencies": {
+    "next": "^15.3.0-canary.39",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "@langchain/langgraph-sdk": "^0.0.112",
+    "@radix-ui/react-scroll-area": "^1.2.8",
+    "lucide-react": "^0.483.0",
+    "react-markdown": "^10.1.0",
+    "tailwindcss": "^4.1.11",
+    "tw-animate-css": "^1.2.4",
+    "tailwind-merge": "^3.0.2",
+    "clsx": "^2.1.1",
+    "sonner": "^2.0.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "typescript": "^5"
+  }
+}
